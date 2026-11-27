@@ -1,50 +1,24 @@
 import { useState } from 'react';
 import type { EndpointCheck } from '../core/diagnose';
 import { diagnose } from '../core/diagnose';
-import { GitHubError } from '../core/github';
+import { describeScanError } from '../core/errors';
 import type { ScanPhase } from '../core/scan';
 import { runScan } from '../core/scan';
 import type { Report } from '../types';
 
 const TOKEN_KEY = 'gh-token';
-
-const GRADE_LABEL: Record<Report['grade'], string> = {
-  ready: '可以直接接入',
-  minor: '小修可用',
-  'needs-work': '需要整改',
-  'high-risk': '高风险'
-};
-
-const GRADE_STYLE: Record<Report['grade'], string> = {
-  ready: 'text-emerald-600',
-  minor: 'text-amber-600',
-  'needs-work': 'text-orange-600',
-  'high-risk': 'text-red-600'
-};
-
 const EXAMPLES = ['vitejs/vite', 'facebook/react', 'expressjs/express'];
 
-function describeError(error: unknown): string {
-  if (error instanceof GitHubError) {
-    if (error.kind === 'rate-limit' && error.resetAt) {
-      const time = new Date(error.resetAt).toLocaleTimeString('zh-CN', { hour12: false });
-      return `${error.message}（配额将在 ${time} 重置）`;
-    }
-    return error.message;
-  }
-  if (error instanceof Error) return error.message;
-  return '未知错误，请重试';
+export interface HomeProps {
+  onScanned: (report: Report) => void;
+  bootError?: string;
 }
 
-export default function Home() {
+export default function Home({ onScanned, bootError }: HomeProps) {
   const [repoUrl, setRepoUrl] = useState('');
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? '');
-  const [status, setStatus] = useState<{ phase: ScanPhase | 'idle'; message: string }>({
-    phase: 'idle',
-    message: ''
-  });
-  const [report, setReport] = useState<Report | null>(null);
-  const [error, setError] = useState('');
+  const [status, setStatus] = useState<{ phase: ScanPhase | 'idle'; message: string }>({ phase: 'idle', message: '' });
+  const [error, setError] = useState(bootError ?? '');
   const [busy, setBusy] = useState(false);
   const [diag, setDiag] = useState<EndpointCheck[] | null>(null);
   const [diagBusy, setDiagBusy] = useState(false);
@@ -59,17 +33,15 @@ export default function Home() {
     if (busy) return;
     setBusy(true);
     setError('');
-    setReport(null);
     try {
       const result = await runScan({
         repoUrl: input,
         token,
         onProgress: (phase, message) => setStatus({ phase, message })
       });
-      setReport(result);
-      setStatus({ phase: 'done', message: '完成' });
+      onScanned(result);
     } catch (caught) {
-      setError(describeError(caught));
+      setError(describeScanError(caught));
       setStatus({ phase: 'idle', message: '' });
     } finally {
       setBusy(false);
@@ -177,38 +149,9 @@ export default function Home() {
       )}
 
       {error && (
-        <div
-          className="mt-6 whitespace-pre-line rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          role="alert"
-        >
+        <div className="mt-6 whitespace-pre-line rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
           {error}
         </div>
-      )}
-
-      {report && (
-        <section className="mt-8">
-          <div className="flex items-baseline gap-3">
-            <span className={`text-4xl font-semibold ${GRADE_STYLE[report.grade]}`}>{report.total}</span>
-            <span className="text-sm text-slate-500">
-              / 100 · {GRADE_LABEL[report.grade]} · {report.findings.length} 条问题
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            {report.repo.owner}/{report.repo.name} @ {report.commit.slice(0, 7)}
-            {report.truncated ? ' · 文件树已截断' : ''}
-            {report.unchecked.length > 0 ? ` · ${report.unchecked.length} 项未检查` : ''}
-          </p>
-          <ul className="mt-4 space-y-1 text-sm text-slate-600">
-            {report.scores.map((score) => (
-              <li key={score.dimension}>
-                {score.dimension}：{score.score}/{score.max}
-              </li>
-            ))}
-          </ul>
-          <pre className="mt-6 max-h-96 overflow-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100">
-            {JSON.stringify(report, null, 2)}
-          </pre>
-        </section>
       )}
     </main>
   );
