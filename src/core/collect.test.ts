@@ -68,4 +68,32 @@ describe('collectContent', () => {
     expect(result.files.get('a.txt')?.skipped).toBe('fetch-failed');
     expect(result.unchecked[0]).toContain('抓取失败');
   });
+
+  it('raw 不可达时自动回退到 jsDelivr', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        calls.push(url);
+        if (url.includes('raw.githubusercontent.com')) return new Response('', { status: 500 });
+        return new Response('hello', { status: 200 });
+      })
+    );
+    const result = await collectContent({ owner: 'a', name: 'b' }, () => 'sha', [entry('README.md')]);
+    expect(result.source).toBe('jsdelivr');
+    expect(result.files.get('README.md')?.content).toBe('hello');
+    expect(calls.some((url) => url.includes('cdn.jsdelivr.net'))).toBe(true);
+  });
+
+  it('三个源都不可达时不产生任何内容', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+    const result = await collectContent({ owner: 'a', name: 'b' }, () => 'sha', [
+      entry('README.md'),
+      entry('package.json')
+    ]);
+    expect(result.fetched).toBe(0);
+    expect([...result.files.values()].every((file) => file.skipped === 'fetch-failed')).toBe(true);
+    expect(result.unchecked).toHaveLength(2);
+  });
 });

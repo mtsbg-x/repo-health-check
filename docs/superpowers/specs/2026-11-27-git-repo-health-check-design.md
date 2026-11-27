@@ -44,7 +44,7 @@
   → GET /repos/{o}/{r}                     默认分支、体积、license、archived
   → GET /git/trees/{branch}?recursive=1     全量路径 + blob sha（1 次请求）
   → 按规则挑选需读内容的文件（上限 300 个）
-  → 并发 6 抓 raw.githubusercontent.com     不消耗 API 配额
+  → 抓内容：raw.githubusercontent.com → cdn.jsdelivr.net → Contents API 依次回退
   → 规则引擎 → Finding[]
   → 评分 → Report
   → 渲染 + 写入 localStorage（commit sha 指纹）
@@ -270,6 +270,7 @@ interface Report {
 | AI 加分项 | 不做 | 规则引擎可验证性优先 |
 | 更新追踪 | 轻量实现 + README 设计 | 成本低、演示加分 |
 | 输入范围 | 公开 GitHub + 可选 token | 覆盖私有仓库与配额问题 |
+| 内容源 | raw → jsDelivr → Contents API 三级回退 | 国内网络下 raw.githubusercontent.com 常被阻断；三级回退保证弱网也能出报告 |
 | 内容抓取上限 | 300 文件 / 2000 路径 / 512KB | 兼顾问覆盖率与速度 |
 | 评分权重 | 文档 20 / 依赖 25 / 脚本 20 / 可移植 20 / 安全 15 | 接入视角：能不能跑 > 是否优雅 |
 | LICENSE 计分 | 计入文档分（4 分） | 接入合规常见要求 |

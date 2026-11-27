@@ -29,6 +29,8 @@ const EXCLUDED_DIR = /^(node_modules|dist|build|out|vendor|\.git)\//;
 
 const CONTENT_LIMIT_BYTES = 512 * 1024;
 const CONCURRENCY = 6;
+const REQUEST_TIMEOUT_MS = 15_000;
+const CONTENTS_MAX_WITHOUT_TOKEN = 50;
 
 export function isTextPath(path: string): boolean {
   const ext = path.split('.').pop()?.toLowerCase() ?? '';
@@ -64,6 +66,37 @@ export function selectFiles(tree: FileEntry[], limit = 300): FileEntry[] {
     .map((item) => item.file);
 }
 
+export type ContentSource = 'raw' | 'jsdelivr' | 'contents';
+
+const SOURCE_ORDER: ContentSource[] = ['raw', 'jsdelivr', 'contents'];
+
+const SOURCE_LABEL: Record<ContentSource, string> = {
+  raw: 'raw.githubusercontent.com',
+  jsdelivr: 'cdn.jsdelivr.net',
+  contents: 'GitHub Contents API'
+};
+
+function sourceUrl(source: ContentSource, ref: RepoRef, sha: string, path: string): string {
+  if (source === 'raw') return `https://raw.githubusercontent.com/${ref.owner}/${ref.name}/${sha}/${path}`;
+  if (source === 'jsdelivr') return `https://cdn.jsdelivr.net/gh/${ref.owner}/${ref.name}@${sha}/${path}`;
+  return `https://api.github.com/repos/${ref.owner}/${ref.name}/contents/${path}?ref=${sha}`;
+}
+
+async function fetchText(url: string, token?: string): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const headers: Record<string, string> = {};
+    if (url.startsWith('https://api.github.com')) headers.accept = 'application/vnd.github.raw';
+    if (token) headers.authorization = `Bearer ${token}`;
+    const response = await fetch(url, { headers, signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface CollectOptions {
   token?: string;
 }
@@ -71,6 +104,8 @@ export interface CollectOptions {
 export interface CollectResult {
   files: Map<string, RepoFile>;
   unchecked: string[];
+  source?: ContentSource;
+  fetched: number;
 }
 
 export async function collectContent(
@@ -81,33 +116,68 @@ export async function collectContent(
 ): Promise<CollectResult> {
   const collected = new Map<string, RepoFile>();
   const unchecked: string[] = [];
-  const queue = [...files];
+  const candidates = files.filter((file) => file.size <= CONTENT_LIMIT_BYTES);
+
+  for (const file of files) {
+    if (file.size > CONTENT_LIMIT_BYTES) {
+      collected.set(file.path, { path: file.path, content: null, skipped: 'too-large' });
+      unchecked.push(`${file.path}（超过 512KB，未检查）`);
+    }
+  }
+
+  if (candidates.length === 0) return { files: collected, unchecked, fetched: 0 };
+
+  let source: ContentSource | null = null;
+  let probe: { file: FileEntry; text: string } | null = null;
+
+  for (const candidate of SOURCE_ORDER) {
+    try {
+      const text = await fetchText(sourceUrl(candidate, ref, shaForPath(candidates[0].path), candidates[0].path), options.token);
+      source = candidate;
+      probe = { file: candidates[0], text };
+      break;
+    } catch {
+      // 尝试下一个内容源
+    }
+  }
+
+  if (!source || !probe) {
+    for (const file of candidates) {
+      collected.set(file.path, { path: file.path, content: null, skipped: 'fetch-failed' });
+      unchecked.push(`${file.path}（抓取失败：三个内容源都不可达）`);
+    }
+    return { files: collected, unchecked, fetched: 0 };
+  }
+
+  collected.set(probe.file.path, { path: probe.file.path, content: probe.text });
+  let fetched = 1;
+
+  const queue = candidates.slice(1);
+  if (source === 'contents' && !options.token) {
+    while (queue.length > CONTENTS_MAX_WITHOUT_TOKEN) {
+      const dropped = queue.pop()!;
+      unchecked.push(`${dropped.path}（未检查：Contents API 无 Token 时最多读 ${CONTENTS_MAX_WITHOUT_TOKEN} 个文件）`);
+    }
+  }
 
   const worker = async (): Promise<void> => {
     for (;;) {
       const file = queue.shift();
       if (!file) return;
-
-      if (file.size > CONTENT_LIMIT_BYTES) {
-        collected.set(file.path, { path: file.path, content: null, skipped: 'too-large' });
-        unchecked.push(`${file.path}（超过 512KB，未检查）`);
-        continue;
-      }
-
       try {
-        const response = await fetch(
-          `https://raw.githubusercontent.com/${ref.owner}/${ref.name}/${shaForPath(file.path)}/${file.path}`,
-          options.token ? { headers: { authorization: `Bearer ${options.token}` } } : undefined
-        );
-        if (!response.ok) throw new Error(String(response.status));
-        collected.set(file.path, { path: file.path, content: await response.text() });
-      } catch {
+        const text = await fetchText(sourceUrl(source, ref, shaForPath(file.path), file.path), options.token);
+        collected.set(file.path, { path: file.path, content: text });
+        fetched += 1;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : '未知错误';
         collected.set(file.path, { path: file.path, content: null, skipped: 'fetch-failed' });
-        unchecked.push(`${file.path}（抓取失败，未检查）`);
+        unchecked.push(`${file.path}（抓取失败：${reason}）`);
       }
     }
   };
 
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, () => worker()));
-  return { files: collected, unchecked };
+  return { files: collected, unchecked, source, fetched };
 }
+
+export const CONTENT_SOURCE_LABEL = SOURCE_LABEL;
