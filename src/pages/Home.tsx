@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import type { EndpointCheck } from '../core/diagnose';
+import { diagnose } from '../core/diagnose';
 import { GitHubError } from '../core/github';
 import type { ScanPhase } from '../core/scan';
 import { runScan } from '../core/scan';
@@ -44,6 +46,8 @@ export default function Home() {
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [diag, setDiag] = useState<EndpointCheck[] | null>(null);
+  const [diagBusy, setDiagBusy] = useState(false);
 
   const updateToken = (value: string) => {
     setToken(value);
@@ -69,6 +73,16 @@ export default function Home() {
       setStatus({ phase: 'idle', message: '' });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const runDiagnose = async () => {
+    setDiagBusy(true);
+    setDiag(null);
+    try {
+      setDiag(await diagnose(token || undefined));
+    } finally {
+      setDiagBusy(false);
     }
   };
 
@@ -130,6 +144,32 @@ export default function Home() {
         />
       </details>
 
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+        <button
+          type="button"
+          onClick={() => void runDiagnose()}
+          disabled={diagBusy}
+          className="rounded border border-slate-200 px-2 py-1 text-slate-600 hover:border-slate-400 disabled:opacity-50"
+        >
+          {diagBusy ? '诊断中…' : '网络诊断'}
+        </button>
+        <span className="text-slate-400">扫描失败时点这里，看是哪个域名不通</span>
+      </div>
+
+      {diag && (
+        <ul className="mt-3 space-y-1 rounded-lg border border-slate-200 px-3 py-2 text-xs">
+          {diag.map((item) => (
+            <li key={item.url} className="flex flex-wrap items-baseline gap-2">
+              <span className={item.ok ? 'text-emerald-600' : 'text-red-600'}>{item.ok ? '通' : '断'}</span>
+              <span className="text-slate-600">{item.label}</span>
+              <span className="text-slate-400">
+                {item.detail}（{item.ms}ms）
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {status.message && (
         <p className="mt-6 text-sm text-slate-500" role="status">
           {status.message}
@@ -137,7 +177,10 @@ export default function Home() {
       )}
 
       {error && (
-        <div className="mt-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+        <div
+          className="mt-6 whitespace-pre-line rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          role="alert"
+        >
           {error}
         </div>
       )}

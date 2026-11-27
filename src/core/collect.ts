@@ -106,6 +106,7 @@ export interface CollectResult {
   unchecked: string[];
   source?: ContentSource;
   fetched: number;
+  probeErrors: string[];
 }
 
 export async function collectContent(
@@ -125,19 +126,22 @@ export async function collectContent(
     }
   }
 
-  if (candidates.length === 0) return { files: collected, unchecked, fetched: 0 };
+  if (candidates.length === 0) return { files: collected, unchecked, fetched: 0, probeErrors: [] };
 
   let source: ContentSource | null = null;
   let probe: { file: FileEntry; text: string } | null = null;
+  const probeErrors: string[] = [];
 
   for (const candidate of SOURCE_ORDER) {
+    const url = sourceUrl(candidate, ref, shaForPath(candidates[0].path), candidates[0].path);
     try {
-      const text = await fetchText(sourceUrl(candidate, ref, shaForPath(candidates[0].path), candidates[0].path), options.token);
+      const text = await fetchText(url, options.token);
       source = candidate;
       probe = { file: candidates[0], text };
       break;
-    } catch {
-      // 尝试下一个内容源
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '未知错误';
+      probeErrors.push(`${SOURCE_LABEL[candidate]} → ${reason}`);
     }
   }
 
@@ -146,7 +150,7 @@ export async function collectContent(
       collected.set(file.path, { path: file.path, content: null, skipped: 'fetch-failed' });
       unchecked.push(`${file.path}（抓取失败：三个内容源都不可达）`);
     }
-    return { files: collected, unchecked, fetched: 0 };
+    return { files: collected, unchecked, fetched: 0, probeErrors };
   }
 
   collected.set(probe.file.path, { path: probe.file.path, content: probe.text });
@@ -177,7 +181,7 @@ export async function collectContent(
   };
 
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, () => worker()));
-  return { files: collected, unchecked, source, fetched };
+  return { files: collected, unchecked, source, fetched, probeErrors };
 }
 
 export const CONTENT_SOURCE_LABEL = SOURCE_LABEL;

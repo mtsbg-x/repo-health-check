@@ -33,7 +33,7 @@ export async function runScan(options: ScanOptions): Promise<Report> {
 
   const selected = selectFiles(treeResult.tree, FILE_LIMIT);
   onProgress?.('content', `正在抓取文件内容（${selected.length} 个）…`);
-  const { files, unchecked, source, fetched } = await collectContent(
+  const { files, unchecked, source, fetched, probeErrors } = await collectContent(
     parsed.ref,
     (path) => selected.find((entry) => entry.path === path)?.sha ?? '',
     selected,
@@ -42,7 +42,12 @@ export async function runScan(options: ScanOptions): Promise<Report> {
 
   if (selected.length > 0 && fetched === 0) {
     throw new Error(
-      '无法读取仓库文件内容：raw.githubusercontent.com、cdn.jsdelivr.net 与 GitHub Contents API 都不可达。请检查网络，或填写 Token 后重试。'
+      [
+        '无法读取仓库文件内容，三个内容源都失败了：',
+        ...probeErrors,
+        '',
+        '排查建议：1) 点页面上的「网络诊断」看哪个域名不通；2) 填入 GitHub Token 走 Contents API；3) 若在受限网络，试试换网络或代理。'
+      ].join('\n')
     );
   }
 
