@@ -35,6 +35,11 @@ export function isTextPath(path: string): boolean {
   return !BINARY_EXT.has(ext);
 }
 
+export function isIgnoredForScan(path: string): boolean {
+  const base = path.split('/').pop() ?? path;
+  return !isTextPath(path) || LOCK_FILES.has(base) || EXCLUDED_DIR.test(path);
+}
+
 interface Priority {
   score: number;
   test: (path: string) => boolean;
