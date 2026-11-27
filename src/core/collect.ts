@@ -76,10 +76,10 @@ const SOURCE_LABEL: Record<ContentSource, string> = {
   contents: 'GitHub Contents API'
 };
 
-function sourceUrl(source: ContentSource, ref: RepoRef, sha: string, path: string): string {
-  if (source === 'raw') return `https://raw.githubusercontent.com/${ref.owner}/${ref.name}/${sha}/${path}`;
-  if (source === 'jsdelivr') return `https://cdn.jsdelivr.net/gh/${ref.owner}/${ref.name}@${sha}/${path}`;
-  return `https://api.github.com/repos/${ref.owner}/${ref.name}/contents/${path}?ref=${sha}`;
+function sourceUrl(source: ContentSource, ref: RepoRef, commit: string, path: string): string {
+  if (source === 'raw') return `https://raw.githubusercontent.com/${ref.owner}/${ref.name}/${commit}/${path}`;
+  if (source === 'jsdelivr') return `https://cdn.jsdelivr.net/gh/${ref.owner}/${ref.name}@${commit}/${path}`;
+  return `https://api.github.com/repos/${ref.owner}/${ref.name}/contents/${path}?ref=${commit}`;
 }
 
 async function fetchText(url: string, token?: string): Promise<string> {
@@ -111,7 +111,7 @@ export interface CollectResult {
 
 export async function collectContent(
   ref: RepoRef,
-  shaForPath: (path: string) => string,
+  commit: string,
   files: FileEntry[],
   options: CollectOptions = {}
 ): Promise<CollectResult> {
@@ -133,7 +133,7 @@ export async function collectContent(
   const probeErrors: string[] = [];
 
   for (const candidate of SOURCE_ORDER) {
-    const url = sourceUrl(candidate, ref, shaForPath(candidates[0].path), candidates[0].path);
+    const url = sourceUrl(candidate, ref, commit, candidates[0].path);
     try {
       const text = await fetchText(url, options.token);
       source = candidate;
@@ -169,7 +169,7 @@ export async function collectContent(
       const file = queue.shift();
       if (!file) return;
       try {
-        const text = await fetchText(sourceUrl(source, ref, shaForPath(file.path), file.path), options.token);
+        const text = await fetchText(sourceUrl(source, ref, commit, file.path), options.token);
         collected.set(file.path, { path: file.path, content: text });
         fetched += 1;
       } catch (error) {

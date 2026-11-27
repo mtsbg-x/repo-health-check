@@ -48,7 +48,7 @@ describe('isTextPath', () => {
 describe('collectContent', () => {
   it('成功抓取内容', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('hello', { status: 200 })));
-    const result = await collectContent({ owner: 'a', name: 'b' }, (path) => `sha-${path}`, [entry('README.md')]);
+    const result = await collectContent({ owner: 'a', name: 'b' }, 'commit123', [entry('README.md')]);
     expect(result.files.get('README.md')?.content).toBe('hello');
     expect(result.unchecked).toEqual([]);
   });
@@ -56,7 +56,7 @@ describe('collectContent', () => {
   it('超过 512KB 的文件标记 too-large 且不发请求', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    const result = await collectContent({ owner: 'a', name: 'b' }, () => 'sha', [entry('big.txt', 600 * 1024)]);
+    const result = await collectContent({ owner: 'a', name: 'b' }, 'commit123', [entry('big.txt', 600 * 1024)]);
     expect(result.files.get('big.txt')?.skipped).toBe('too-large');
     expect(result.unchecked).toHaveLength(1);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ describe('collectContent', () => {
 
   it('抓取失败的文件标记 fetch-failed 并计入未检查', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
-    const result = await collectContent({ owner: 'a', name: 'b' }, () => 'sha', [entry('a.txt')]);
+    const result = await collectContent({ owner: 'a', name: 'b' }, 'commit123', [entry('a.txt')]);
     expect(result.files.get('a.txt')?.skipped).toBe('fetch-failed');
     expect(result.unchecked[0]).toContain('抓取失败');
   });
@@ -80,7 +80,7 @@ describe('collectContent', () => {
         return new Response('hello', { status: 200 });
       })
     );
-    const result = await collectContent({ owner: 'a', name: 'b' }, () => 'sha', [entry('README.md')]);
+    const result = await collectContent({ owner: 'a', name: 'b' }, 'commit123', [entry('README.md')]);
     expect(result.source).toBe('jsdelivr');
     expect(result.files.get('README.md')?.content).toBe('hello');
     expect(calls.some((url) => url.includes('cdn.jsdelivr.net'))).toBe(true);
@@ -88,12 +88,26 @@ describe('collectContent', () => {
 
   it('三个源都不可达时不产生任何内容', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
-    const result = await collectContent({ owner: 'a', name: 'b' }, () => 'sha', [
+    const result = await collectContent({ owner: 'a', name: 'b' }, 'commit123', [
       entry('README.md'),
       entry('package.json')
     ]);
     expect(result.fetched).toBe(0);
     expect([...result.files.values()].every((file) => file.skipped === 'fetch-failed')).toBe(true);
     expect(result.unchecked).toHaveLength(2);
+  });
+
+  it('内容地址使用 commit sha 而不是文件 blob sha（回归）', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        urls.push(String(input));
+        return new Response('x', { status: 200 });
+      })
+    );
+    await collectContent({ owner: 'a', name: 'b' }, 'commit123', [entry('README.md')]);
+    expect(urls[0]).toContain('/commit123/README.md');
+    expect(urls[0]).not.toContain('sha-README.md');
   });
 });

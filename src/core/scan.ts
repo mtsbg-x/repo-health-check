@@ -35,7 +35,7 @@ export async function runScan(options: ScanOptions): Promise<Report> {
   onProgress?.('content', `正在抓取文件内容（${selected.length} 个）…`);
   const { files, unchecked, source, fetched, probeErrors } = await collectContent(
     parsed.ref,
-    (path) => selected.find((entry) => entry.path === path)?.sha ?? '',
+    headSha,
     selected,
     { token }
   );
