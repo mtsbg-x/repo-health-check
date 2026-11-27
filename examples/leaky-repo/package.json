@@ -1,0 +1,12 @@
+{
+  "name": "leaky-repo",
+  "private": true,
+  "version": "0.0.1",
+  "description": "故意包含各类接入问题的样例仓库",
+  "dependencies": {
+    "left-pad": "*"
+  },
+  "scripts": {
+    "postinstall": "node scripts/setup.js"
+  }
+}
