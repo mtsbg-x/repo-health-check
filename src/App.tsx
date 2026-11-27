@@ -37,6 +37,19 @@ export default function App() {
     setReport(result);
   };
 
+  const rescan = () => {
+    if (!report || booting) return;
+    const target = `${report.repo.owner}/${report.repo.name}`;
+    setBooting(true);
+    runScan({ repoUrl: target, force: true })
+      .then((result) => {
+        setBootError('');
+        setReport(result);
+      })
+      .catch((error: unknown) => setBootError(describeScanError(error)))
+      .finally(() => setBooting(false));
+  };
+
   const goHome = () => {
     const url = new URL(window.location.href);
     url.search = '';
@@ -53,7 +66,7 @@ export default function App() {
     );
   }
 
-  if (report) return <Report report={report} notice={bootError} onBack={goHome} />;
+  if (report) return <Report report={report} notice={bootError} onBack={goHome} onRescan={rescan} />;
 
   return <Home onScanned={showReport} bootError={bootError} />;
 }

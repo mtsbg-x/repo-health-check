@@ -60,4 +60,5 @@ export interface Report {
   total: number;
   grade: 'ready' | 'minor' | 'needs-work' | 'high-risk';
   unchecked: string[];
+  cacheNote?: string;
 }

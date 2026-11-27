@@ -10,9 +10,10 @@ export interface ReportPageProps {
   report: Report;
   notice?: string;
   onBack: () => void;
+  onRescan?: () => void;
 }
 
-export default function Report({ report, notice, onBack }: ReportPageProps) {
+export default function Report({ report, notice, onBack, onRescan }: ReportPageProps) {
   const [copied, setCopied] = useState(false);
 
   const copyLink = async () => {
@@ -32,6 +33,11 @@ export default function Report({ report, notice, onBack }: ReportPageProps) {
           ← 换一个仓库
         </button>
         <div className="flex flex-wrap gap-2 text-xs">
+          {onRescan && (
+            <button type="button" onClick={onRescan} className="rounded border border-slate-200 px-3 py-1.5 text-slate-600 hover:border-slate-400">
+              重新扫描
+            </button>
+          )}
           <button type="button" onClick={() => void copyLink()} className="rounded border border-slate-200 px-3 py-1.5 text-slate-600 hover:border-slate-400">
             {copied ? '已复制' : '复制分享链接'}
           </button>
@@ -64,6 +70,10 @@ export default function Report({ report, notice, onBack }: ReportPageProps) {
 
       {notice && (
         <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{notice}</p>
+      )}
+
+      {report.cacheNote && (
+        <p className="mt-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">{report.cacheNote}</p>
       )}
 
       <section className="mt-6 rounded-xl border border-slate-200 p-5">

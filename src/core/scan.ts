@@ -1,4 +1,5 @@
 import type { Finding, Report } from '../types';
+import { loadCachedReport, saveCachedReport } from './cache';
 import { collectContent, selectFiles } from './collect';
 import { GitHubClient, parseRepoUrl } from './github';
 import { buildReport } from './report';
@@ -9,6 +10,7 @@ export type ScanPhase = 'resolving' | 'tree' | 'content' | 'rules' | 'done';
 export interface ScanOptions {
   repoUrl: string;
   token?: string;
+  force?: boolean;
   onProgress?: (phase: ScanPhase, message: string) => void;
 }
 
@@ -24,12 +26,33 @@ export async function runScan(options: ScanOptions): Promise<Report> {
 
   onProgress?.('resolving', '正在读取仓库信息…');
   const meta = await client.getRepo(parsed.ref);
+  const cached = options.force ? null : loadCachedReport(parsed.ref);
 
   onProgress?.('tree', '正在读取文件树…');
   const [treeResult, headSha] = await Promise.all([
     client.getTree(parsed.ref, meta.defaultBranch),
     client.getHeadCommit(parsed.ref, meta.defaultBranch)
   ]);
+
+  if (cached && cached.sha === headSha) {
+    onProgress?.('done', 'commit 未变，复用上次结果');
+    return {
+      ...cached.report,
+      cacheNote: `commit ${headSha.slice(0, 7)} 与上次扫描相同，直接复用 ${
+        new Date(cached.savedAt).toLocaleString('zh-CN')
+      } 的结果（想强制重扫请点「重新扫描」）`
+    };
+  }
+
+  let cacheNote: string | undefined;
+  if (cached) {
+    try {
+      const { aheadBy } = await client.getCompare(parsed.ref, cached.sha, headSha);
+      cacheNote = `距上次扫描新增 ${aheadBy} 个 commit（${cached.sha.slice(0, 7)} → ${headSha.slice(0, 7)}）`;
+    } catch {
+      cacheNote = '与上次扫描的 commit 无法比较（可能发生过 force push），已重新全量扫描';
+    }
+  }
 
   const selected = selectFiles(treeResult.tree, FILE_LIMIT);
   onProgress?.('content', `正在抓取文件内容（${selected.length} 个）…`);
@@ -67,11 +90,14 @@ export async function runScan(options: ScanOptions): Promise<Report> {
   });
 
   onProgress?.('done', '完成');
-  return buildReport({
+  const report = buildReport({
     repo: meta,
     commit: headSha,
     findings,
     truncated: treeResult.truncated,
     unchecked: [...unchecked, ...failed]
   });
+
+  saveCachedReport(parsed.ref, { sha: headSha, savedAt: report.scannedAt, report });
+  return { ...report, cacheNote };
 }
