@@ -9,6 +9,12 @@ export interface CachedScan {
 const PREFIX = 'rhc:scan:';
 const MAX_UNCHECKED = 200;
 
+/**
+ * 规则或评分口径变化时递增：旧缓存自动失效，避免升级后继续展示过期结论。
+ * v2：收紧 PATH-03/PATH-04，消除命名空间与版本号误报。
+ */
+const CACHE_VERSION = 2;
+
 function storage(): Storage | null {
   try {
     if (typeof localStorage === 'undefined') return null;
@@ -19,7 +25,7 @@ function storage(): Storage | null {
 }
 
 export function cacheKey(ref: RepoRef): string {
-  return `${PREFIX}${ref.owner}/${ref.name}`;
+  return `${PREFIX}v${CACHE_VERSION}:${ref.owner}/${ref.name}`;
 }
 
 export function loadCachedReport(ref: RepoRef): CachedScan | null {

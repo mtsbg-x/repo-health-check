@@ -28,8 +28,8 @@ afterEach(() => {
 });
 
 describe('扫描缓存', () => {
-  it('缓存键包含 owner/repo', () => {
-    expect(cacheKey({ owner: 'vitejs', name: 'vite' })).toBe('rhc:scan:vitejs/vite');
+  it('缓存键包含版本与 owner/repo', () => {
+    expect(cacheKey({ owner: 'vitejs', name: 'vite' })).toBe('rhc:scan:v2:vitejs/vite');
   });
 
   it('保存后能读回同一份报告', () => {

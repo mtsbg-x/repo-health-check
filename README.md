@@ -48,7 +48,7 @@ npm run preview   # 本地预览构建产物
 
 当前版本已实现轻量版：
 
-1. 扫描成功后把报告与 commit 存进 `localStorage`（键 `rhc:scan:<owner>/<repo>`）；
+1. 扫描成功后把报告与 commit 存进 `localStorage`（键 `rhc:scan:v2:<owner>/<repo>`，版本号随规则变动递增，升级后旧缓存自动失效）；
 2. 再次扫描时先取最新 commit：**没变就直接复用上次结果**，不再抓取 300 个文件；
 3. 变了就调一次 `compare` 接口，在报告顶部提示「距上次扫描新增 N 个 commit」，然后重新扫描；
 4. 若 compare 失败（force push 等），降级为全量扫描并提示。
