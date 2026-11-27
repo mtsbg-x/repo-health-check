@@ -1,12 +1,13 @@
 import type { Finding } from '../../types';
-import { isDocumentationPath, isIgnoredForScan } from '../collect';
+import { isCodePath, isDocumentationPath, isIgnoredForScan } from '../collect';
 import { hasContent, textOf } from './types';
 import type { Rule, RuleContext } from './types';
 
 const DRIVE_PATH = /(^|[^A-Za-z])[A-Za-z]:[\\/]/;
 const HOME_PATH = /(['"`\s(]\/Users\/[^/\s]+|['"`\s(]\/home\/[^/\s]+|^\/root\/)/;
 const BACKSLASH_PAIR = /\\\\/;
-const LOCAL_ENDPOINT = /\blocalhost:\d{2,5}\b|\b\d{1,3}(\.\d{1,3}){3}(:\d{2,5})?\b/;
+const STRING_CONCAT = /\+|\bjoin\(/;
+const LOCAL_ENDPOINT = /\blocalhost:\d{2,5}\b|https?:\/\/\d{1,3}(\.\d{1,3}){3}/;
 
 interface LineHit {
   path: string;
@@ -19,6 +20,23 @@ function scanLines(ctx: RuleContext, test: (line: string) => boolean, cap: numbe
   for (const [path, file] of ctx.files) {
     if (hits.length >= cap) break;
     if (isIgnoredForScan(path) || isDocumentationPath(path) || !hasContent(file)) continue;
+
+    const lines = textOf(file).split('\n');
+    for (let index = 0; index < lines.length; index += 1) {
+      if (test(lines[index])) {
+        hits.push({ path, line: index + 1, text: lines[index].trim().slice(0, 160) });
+        break;
+      }
+    }
+  }
+  return hits;
+}
+
+function scanCodeLines(ctx: RuleContext, test: (line: string) => boolean, cap: number): LineHit[] {
+  const hits: LineHit[] = [];
+  for (const [path, file] of ctx.files) {
+    if (hits.length >= cap) break;
+    if (!isCodePath(path) || !hasContent(file)) continue;
 
     const lines = textOf(file).split('\n');
     for (let index = 0; index < lines.length; index += 1) {
@@ -80,7 +98,7 @@ export const pathRules: Rule[] = [
     id: 'PATH-03',
     dimension: 'portability',
     run(ctx) {
-      const hits = scanLines(ctx, (line) => BACKSLASH_PAIR.test(line), 3);
+      const hits = scanCodeLines(ctx, (line) => BACKSLASH_PAIR.test(line) && STRING_CONCAT.test(line), 3);
       return toFindings(hits, 'PATH-03', 'info', '用反斜杠拼接路径', 1, '改用 path.join / path.posix，避免平台差异');
     }
   },

@@ -51,4 +51,16 @@ describe('硬编码路径规则', () => {
     const found = run({ '.gitignore': '!**/glob-import/root/dir/node_modules' });
     expect(found).toHaveLength(0);
   });
+
+  it('JSON 里的反斜杠命名空间不算路径拼接（回归）', () => {
+    const found = run({ 'composer.json': '{"autoload":{"psr-4":{"Jenssegers\\\\Agent\\\\":"src/"}}}' });
+    expect(found.some((item) => item.id === 'PATH-03')).toBe(false);
+  });
+
+  it('User-Agent 里的版本号不算硬编码 IP（回归）', () => {
+    const found = run({
+      'tests/AgentTest.php': 'const ua = "Mozilla/5.0 (BlackBerry; U; BlackBerry 9900; en) Version/7.1.1";'
+    });
+    expect(found.some((item) => item.id === 'PATH-04')).toBe(false);
+  });
 });
