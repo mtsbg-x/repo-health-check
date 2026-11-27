@@ -44,6 +44,23 @@ describe('文档规则', () => {
     expect(found.some((item) => item.id === 'DOC-04')).toBe(false);
   });
 
+  it('CI 的 action.yml 里引用 env 不算项目缺少示例（回归）', () => {
+    const found = run({
+      'README.md': completeReadme,
+      LICENSE: 'MIT',
+      '.github/actions/helper/action.yml': 'runs:\n  env:\n    TOKEN: ${{ inputs.token }}'
+    });
+    expect(found.some((item) => item.id === 'DOC-04')).toBe(false);
+  });
+
+  it('长 README 缺关键词时按“缺少安装/运行说明”扣 3 分（回归）', () => {
+    const found = run({ 'README.md': 'y'.repeat(800), LICENSE: 'MIT' });
+    const hit = found.find((item) => item.id === 'DOC-02');
+    expect(hit?.penalty).toBe(3);
+    expect(hit?.title).toContain('缺少');
+    expect(hit?.title).not.toContain('偏薄');
+  });
+
   it('docs/README.md 也算有 README', () => {
     const found = run({ 'docs/README.md': completeReadme, LICENSE: 'MIT' });
     expect(found.some((item) => item.id === 'DOC-01')).toBe(false);

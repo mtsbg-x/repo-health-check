@@ -42,6 +42,18 @@ export function isIgnoredForScan(path: string): boolean {
   return !isTextPath(path) || LOCK_FILES.has(base) || EXCLUDED_DIR.test(path);
 }
 
+const DOC_PATH = /\.(md|mdx|markdown|rst|txt)$/i;
+const DOC_DIR = /(^|\/)(docs?|documentation)\//i;
+const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|rb|php|java|cs|kt|swift|sh|bash|ps1|bat|cmd)$/i;
+
+export function isDocumentationPath(path: string): boolean {
+  return DOC_PATH.test(path) || DOC_DIR.test(path) || path.startsWith('.github/');
+}
+
+export function isCodePath(path: string): boolean {
+  return CODE_EXT.test(path) && !isDocumentationPath(path);
+}
+
 interface Priority {
   score: number;
   test: (path: string) => boolean;

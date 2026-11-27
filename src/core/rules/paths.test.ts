@@ -38,4 +38,17 @@ describe('硬编码路径规则', () => {
     });
     expect(found.filter((item) => item.id === 'PATH-01')).toHaveLength(1);
   });
+
+  it('文档里的示例路径不算硬编码（回归）', () => {
+    const found = run({
+      'docs/guide/troubleshooting.md': String.raw`Error: Cannot find module 'C:\foo\bar\vite.js'`,
+      'README.md': 'open("/Users/bob/x")'
+    });
+    expect(found).toHaveLength(0);
+  });
+
+  it('gitignore 里的 /root/dir 不算用户目录（回归）', () => {
+    const found = run({ '.gitignore': '!**/glob-import/root/dir/node_modules' });
+    expect(found).toHaveLength(0);
+  });
 });

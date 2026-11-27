@@ -1,4 +1,5 @@
 import type { Finding } from '../../types';
+import { isCodePath } from '../collect';
 import { allPaths, fileAt, hasContent, textOf } from './types';
 import type { Rule, RuleContext } from './types';
 
@@ -51,9 +52,9 @@ export const docRules: Rule[] = [
         finding({
           id: 'DOC-02',
           severity: 'warn',
-          title: `README 内容偏薄（${text.length} 字符）`,
+          title: tooShort ? `README 内容偏薄（${text.length} 字符）` : 'README 缺少安装或运行说明',
           file: path,
-          penalty: 6,
+          penalty: tooShort ? 6 : 3,
           fix: '补充安装依赖、启动命令与典型用法，让新人不必读源码就能跑起来'
         })
       ];
@@ -84,7 +85,9 @@ export const docRules: Rule[] = [
       );
       if (hasExample) return [];
 
-      const user = [...ctx.files.values()].find((file) => hasContent(file) && ENV_USAGE.test(textOf(file)));
+      const user = [...ctx.files.values()].find(
+        (file) => isCodePath(file.path) && hasContent(file) && ENV_USAGE.test(textOf(file))
+      );
       if (!user) return [];
 
       return [

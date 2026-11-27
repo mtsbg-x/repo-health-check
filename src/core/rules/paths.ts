@@ -1,10 +1,10 @@
 import type { Finding } from '../../types';
-import { isIgnoredForScan } from '../collect';
+import { isDocumentationPath, isIgnoredForScan } from '../collect';
 import { hasContent, textOf } from './types';
 import type { Rule, RuleContext } from './types';
 
 const DRIVE_PATH = /(^|[^A-Za-z])[A-Za-z]:[\\/]/;
-const HOME_PATH = /(\/Users\/[^/\s]+|\/home\/[^/\s]+|\/root\/)/;
+const HOME_PATH = /(['"`\s(]\/Users\/[^/\s]+|['"`\s(]\/home\/[^/\s]+|^\/root\/)/;
 const BACKSLASH_PAIR = /\\\\/;
 const LOCAL_ENDPOINT = /\blocalhost:\d{2,5}\b|\b\d{1,3}(\.\d{1,3}){3}(:\d{2,5})?\b/;
 
@@ -18,7 +18,7 @@ function scanLines(ctx: RuleContext, test: (line: string) => boolean, cap: numbe
   const hits: LineHit[] = [];
   for (const [path, file] of ctx.files) {
     if (hits.length >= cap) break;
-    if (isIgnoredForScan(path) || !hasContent(file)) continue;
+    if (isIgnoredForScan(path) || isDocumentationPath(path) || !hasContent(file)) continue;
 
     const lines = textOf(file).split('\n');
     for (let index = 0; index < lines.length; index += 1) {

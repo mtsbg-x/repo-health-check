@@ -74,7 +74,7 @@
 | ID | 判定 | 严重级 |
 |---|---|---|
 | DOC-01 | 仓库根目录（或 `docs/`）无 README | blocker |
-| DOC-02 | README 少于 500 字符，或缺少“安装/install/setup”与“运行/run/start/usage”关键词 | warn |
+| DOC-02 | README 少于 500 字符扣 6；或缺少“安装/install/setup”与“运行/run/start/usage”关键词扣 3 | warn |
 | DOC-03 | 无 LICENSE 文件 | warn |
 | DOC-04 | 代码中出现 `process.env`/`os.environ` 等环境变量引用，但无 `.env.example`/`.env.sample` | warn |
 
@@ -105,6 +105,7 @@
 | PATH-04 | 硬编码 `localhost:端口` 或固定 IP 作为服务地址 | info |
 
 排除：`node_modules/`、`dist/`、`build/`、`.git/`、lock 文件、图片等二进制、`fixtures/` 测试样例目录。
+另外，**文档类文件（`*.md`/`*.mdx`/`*.txt`、`docs/`、`.github/`）不参与路径规则**：说明文字里的示例路径（如报错信息中的 `C:\foo\bar`）不是代码缺陷，算进来只会制造噪声。
 
 ### 6.5 密钥与敏感信息（SEC）
 
