@@ -72,8 +72,7 @@ export async function diagnose(token?: string): Promise<EndpointCheck[]> {
   const results = await Promise.all([
     apiCheck(),
     check('raw.githubusercontent.com', 'https://raw.githubusercontent.com/vitejs/vite/main/README.md'),
-    check('cdn.jsdelivr.net', 'https://cdn.jsdelivr.net/gh/vitejs/vite@main/README.md'),
-    check('github.com（网页）', 'https://github.com/vitejs/vite')
+    check('cdn.jsdelivr.net', 'https://cdn.jsdelivr.net/gh/vitejs/vite@main/README.md')
   ]);
 
   return results;
